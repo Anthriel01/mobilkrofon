@@ -1,0 +1,6 @@
+Mobilkrofon uses the LAME 3.100 encoder as a separate shared library.
+Copyright the LAME project contributors. GNU Library General Public License
+version 2 or later. See LAME-COPYING.txt for the full license.
+Project: https://lame.sourceforge.io/
+Unmodified source: https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz
+Build instructions: app/src/main/cpp/CMakeLists.txt (Android NDK r28).

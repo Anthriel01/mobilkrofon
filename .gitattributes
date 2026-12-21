@@ -1,0 +1,8 @@
+gradlew text eol=lf
+*.bat text eol=crlf
+*.java text eol=lf
+*.gradle text eol=lf
+*.ps1 text eol=crlf
+*.jpg binary
+*.jar binary
+assets/licenses/* -whitespace
