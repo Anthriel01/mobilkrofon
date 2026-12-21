@@ -8,8 +8,9 @@ android {
         applicationId 'app.mobilkrofon'
         minSdk 29
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 3
+        versionName '0.1.2'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         ndk { abiFilters 'arm64-v8a' }
     }
     externalNativeBuild {
@@ -20,6 +21,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     sourceSets.main.assets.srcDirs = ['../assets']
+    sourceSets.androidTest.assets.srcDir 'build/speech-test'
     sourceSets.main.res.srcDir '../assets/art'
     androidResources { noCompress += ['onnx']; ignoreAssetsPattern 'art' }
 }
@@ -28,4 +30,6 @@ dependencies {
     implementation files('libs/sherpa-onnx-2.0.4.aar')
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.21'
     testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
 }

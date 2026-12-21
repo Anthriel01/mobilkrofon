@@ -25,7 +25,7 @@ public final class MainActivity extends Activity implements RecorderService.List
     private MotionViews.Captions line, detailLine;
     private ImageView mic;
     private ProgressBar busy;
-    private TextView timer, status, pause, record, overlay, format, mark, dictation;
+    private TextView timer, status, pause, record, overlay, format, mark, dictation, arrow;
     private TextView[] ticks=new TextView[4];
     private boolean pro, swipe;
     private float startX,startY;
@@ -67,7 +67,13 @@ public final class MainActivity extends Activity implements RecorderService.List
         root.setBackgroundColor(BG);
         if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         root.setOnApplyWindowInsetsListener((v,i)->{
-            Insets s=i.getSystemWindowInsets();v.setPadding(s.left,s.top,s.right,s.bottom);return i;
+            Insets s=i.getSystemWindowInsets();
+            v.setPadding(s.left,s.top,s.right,s.bottom);
+            if(Build.VERSION.SDK_INT>=30){
+                simple.setTranslationY(s.bottom);
+                arrow.setTranslationY(-s.bottom);
+            }
+            return i;
         });
         setContentView(root);
         makeSimple();
@@ -82,21 +88,39 @@ public final class MainActivity extends Activity implements RecorderService.List
         simple=new FrameLayout(this);
         root.addView(simple,new FrameLayout.LayoutParams(-1,-1));
         mic=new ImageView(this);
-        BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=2;
-        mic.setImageBitmap(BitmapFactory.decodeResource(getResources(),R.drawable.studio,opts));
+        mic.setImageResource(R.drawable.broadcast);
+        mic.setScaleType(ImageView.ScaleType.FIT_END);
         mic.setFocusable(true);mic.setOnClickListener(v->toggle());
-        place(simple,mic,186,186,Gravity.CENTER,0);
+        place(simple,mic,240,360,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,0);
         mainWave=new MotionViews.Wave(this);
-        place(simple,mainWave,-1,104,Gravity.CENTER,0);
+        mainWave.setCompact(true);
+        place(simple,mainWave,-1,96,Gravity.BOTTOM,360);
         line=new MotionViews.Captions(this);
         line.setOnClickListener(v->flag());
-        place(simple,line,-1,76,Gravity.BOTTOM,55);
-        TextView arrow=button("→",v->slide(true));
+        place(simple,line,-1,68,Gravity.BOTTOM,460);
+        arrow=button("→",v->slide(true));
         arrow.setTextSize(24);arrow.setTextColor(SOFT);arrow.setContentDescription("Gelişmiş moda geç");
         place(simple,arrow,54,52,Gravity.BOTTOM|Gravity.RIGHT,4);
         busy=new ProgressBar(this);busy.setVisibility(View.GONE);
         busy.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-        place(simple,busy,30,30,Gravity.CENTER,0);
+        place(simple,busy,30,30,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,400);
+        simple.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l==or-ol&&b-t==ob-ot)return;
+            int height=b-t, width=r-l;
+            int artHeight=Math.min((int)(height*.55f), (int)(width*1.02f));
+            int waveHeight=Math.min(dp(100),height/7);
+            FrameLayout.LayoutParams art=(FrameLayout.LayoutParams)mic.getLayoutParams();
+            art.width=Math.round(artHeight*2f/3);art.height=artHeight;
+            mic.setPivotX(art.width*.5f);mic.setPivotY(art.height);
+            mic.setLayoutParams(art);
+            position(mainWave,artHeight,waveHeight);
+            position(busy,artHeight+waveHeight/2-dp(15),dp(30));
+            position(line,artHeight+waveHeight,Math.min(dp(76),height/6));
+        });
+    }
+    private void position(View v,int bottom,int height){
+        FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)v.getLayoutParams();
+        p.bottomMargin=bottom;p.height=height;v.setLayoutParams(p);
     }
     private void makeAdvanced(){
         advanced=new LinearLayout(this);
@@ -199,10 +223,10 @@ public final class MainActivity extends Activity implements RecorderService.List
             boolean idle=state==IDLE;
             mainWave.setActive(live&&!pro);
             meter.setActive(live&&pro);
-            float scale=live?.79f:1f;
+            float scale=live?.955f:1f;
             mic.animate().cancel();
             mic.animate().alpha(loading?.36f:1).scaleX(scale).scaleY(scale)
-                .rotationY(live?-9:0).setDuration(225).setInterpolator(new PathInterpolator(.23f,1,.32f,1)).start();
+                .rotationY(live?-5:0).setDuration(225).setInterpolator(new PathInterpolator(.23f,1,.32f,1)).start();
             ui.removeCallbacks(spin);
             if(loading&&!pro)ui.postDelayed(spin,120);else busy.setVisibility(View.GONE);
             status.setText(new String[]{"Kayda hazır","Hazırlanıyor","Kayıt sürüyor","Duraklatıldı","Kaydediliyor"}[state]);
@@ -217,7 +241,11 @@ public final class MainActivity extends Activity implements RecorderService.List
         }
         boolean floating=s!=null&&s.floating();
         String label=floating?"Yüzen mikrofonu kapat":"Her yerde kullan";
-        if(!label.contentEquals(overlay.getText()))overlay.setText(label);
+        if(!label.contentEquals(overlay.getText())){
+            overlay.setText(label);
+            advanced.setPadding(dp(14),0,dp(14),floating?dp(84):0);
+            // The speech line stays above the microphone, clear of the floating control.
+        }
         long ms=s==null?0:s.ms;
         if(pro&&ms/100!=tenth){
             tenth=ms/100;

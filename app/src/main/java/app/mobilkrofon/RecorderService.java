@@ -122,22 +122,14 @@ public final class RecorderService extends Service {
         boolean saved=false;
         try {
             if(t.keepAudio)t.prepare();
-            OfflineStt engine=null;
-            if(t.listen){
-                try { engine=new OfflineStt(this); }
-                catch(Exception|LinkageError e){
-                    if(!t.keepAudio)throw new IOException("Çevrimdışı model açılamadı",e);
-                    message="Model açılamadı. Ses kaydedildi.";
-                }
-            }
-            try(OfflineStt stt=engine) {
-                if(t.stop)return;
-                if(!capture(t,stt))message="Kayıt veya metin yarıda kesilmiş olabilir.";
-            }
+            if(t.stop)return;
+            if(!capture(t))message="Kayıt veya metin yarıda kesilmiş olabilir.";
             ui.post(()->{if(job==t){state=SAVING;refresh();}});
             if(t.duration<50){t.pcm.delete();message="Kayıt çok kısa";return;}
             t.save();
             saved=true;
+            if(t.keepText && t.transcript.text.isEmpty() && message.equals("Arşive kaydedildi"))
+                message="Ses kaydedildi. Konuşma algılanmadı.";
             if(fromBubble&&t.keepText) result=t.transcript.text;
         }catch(Exception|LinkageError e){
             message=t.pcm.length()>0?"Kayıt tamamlanamadı. Ham ses kurtarma için saklandı."
@@ -162,13 +154,15 @@ public final class RecorderService extends Service {
 
     // Never block microphone reads on recognizer work. If it falls far behind,
     // preserve the recording and explicitly warn the user.
-    private boolean capture(Take t,OfflineStt engine) throws Exception{
+    private boolean capture(Take t) throws Exception{
+        final java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
         final ArrayBlockingQueue<short[]> chunks=new ArrayBlockingQueue<>(250);
         final short[] end=new short[0];
         final java.util.concurrent.atomic.AtomicBoolean healthy=new java.util.concurrent.atomic.AtomicBoolean(true);
         Thread decoder=new Thread(()->{
             long count=0;
-            try {
+            try(OfflineStt engine=new OfflineStt(this)) {
+                ready.countDown();
                 while(true){
                     short[] chunk=chunks.take();
                     if(chunk==end)break;
@@ -181,12 +175,17 @@ public final class RecorderService extends Service {
                 }
                 t.transcript.accept(engine.finish(),count/16);
             } catch(Exception|LinkageError error){healthy.set(false);}
+            finally {ready.countDown();}
         },"live-turkish");
         int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
         AudioRecord mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
             AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,16000));
         try(OutputStream sink=t.keepAudio?new BufferedOutputStream(new FileOutputStream(t.pcm)):null){
-            if(engine!=null)decoder.start();
+            if(t.listen){
+                decoder.start();
+                // Bound startup even on a cold model. Buffer the first words in RAM.
+                ready.await(650,java.util.concurrent.TimeUnit.MILLISECONDS);
+            }
             short[] samples=new short[640];
             byte[] bytes=new byte[samples.length*2];
             long total=0;
@@ -213,14 +212,14 @@ public final class RecorderService extends Service {
                 }
                 if(sink!=null)sink.write(bytes,0,n*2);
                 total+=n;t.duration=total/16;
-                if(engine!=null && healthy.get()&&!chunks.offer(Arrays.copyOf(samples,n)))healthy.set(false);
+                if(t.listen && healthy.get()&&!chunks.offer(Arrays.copyOf(samples,n)))healthy.set(false);
                 if(!healthy.get()&&!t.keepAudio)break;
                 float amplitude=(float)Math.min(1,Math.sqrt(Math.sqrt(energy/n)/6500.0));
                 ui.post(()->{if(job==t&&state==LIVE){level=amplitude;ms=t.duration;render();}});
             }
         }finally{
             mic.release();
-            if(engine!=null){
+            if(t.listen){
                 while(decoder.isAlive()&&!chunks.offer(end))SystemClock.sleep(10);
                 decoder.join();
             }

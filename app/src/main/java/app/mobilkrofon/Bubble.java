@@ -37,8 +37,8 @@ final class Bubble {
         params=new WindowManager.LayoutParams(dp(54),dp(54),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT);
-        params.gravity=Gravity.TOP|Gravity.RIGHT;
-        params.x=dp(12);params.y=service.getResources().getDisplayMetrics().heightPixels/2;
+        params.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;
+        params.x=0;params.y=dp(16);
         box=new FrameLayout(service);
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(0xff101112);bg.setCornerRadius(dp(10));bg.setStroke(dp(1),0xff454543);
@@ -74,8 +74,9 @@ final class Bubble {
             }
             if(moved){
                 android.util.DisplayMetrics dm=service.getResources().getDisplayMetrics();
-                params.x=Math.max(0,Math.min(dm.widthPixels-params.width,x0-(int)dx));
-                params.y=Math.max(0,Math.min(dm.heightPixels-dp(100),y0+(int)dy));
+                int limit=Math.max(0,(dm.widthPixels-params.width)/2);
+                params.x=Math.max(-limit,Math.min(limit,x0+(int)dx));
+                params.y=Math.max(0,Math.min(dm.heightPixels-dp(100),y0-(int)dy));
                 wm.updateViewLayout(box,params);
             }
         }
@@ -117,7 +118,8 @@ final class Bubble {
         resize.addUpdateListener(a->{
             if(removed)return;
             params.width=(int)a.getAnimatedValue();
-            params.x=Math.max(0,Math.min(params.x,service.getResources().getDisplayMetrics().widthPixels-params.width));
+            int limit=Math.max(0,(service.getResources().getDisplayMetrics().widthPixels-params.width)/2);
+            params.x=Math.max(-limit,Math.min(params.x,limit));
             wm.updateViewLayout(box,params);
         });
         resize.start();

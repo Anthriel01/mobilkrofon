@@ -33,5 +33,6 @@ try {
         if (!$zip.GetEntry("lib/arm64-v8a/$lib")) {throw "Missing $lib"}
     }
     if (!($zip.Entries | Where-Object {$_.FullName -like 'res/*/studio.jpg'})) {throw 'Missing microphone image'}
+    if (!($zip.Entries | Where-Object {$_.FullName -like 'res/*/broadcast.png'})) {throw 'Missing full-screen microphone'}
 } finally { $zip.Dispose() }
 Write-Output 'Verified offline APK, signature, alignment, launcher, artwork, model and native libraries.'

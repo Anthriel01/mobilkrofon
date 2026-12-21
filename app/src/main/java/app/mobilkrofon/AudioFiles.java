@@ -137,7 +137,9 @@ public final class AudioFiles {
 
     private static void compressed(File pcm, File output, boolean opus) throws Exception {
         String mime = opus ? MediaFormat.MIMETYPE_AUDIO_OPUS : MediaFormat.MIMETYPE_AUDIO_AAC;
-        MediaFormat format = MediaFormat.createAudioFormat(mime, RATE, 1);
+        // AAC-LC adds priming and padding in fixed 1024-sample blocks.
+        // Use 32 kHz for AAC to halve the time occupied by each block.
+        MediaFormat format = MediaFormat.createAudioFormat(mime, opus ? RATE : RATE*2, 1);
         format.setInteger(MediaFormat.KEY_BIT_RATE, opus ? 32000 : 48000);
         if (!opus) format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
         int container = opus ? MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG : MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4;
@@ -145,18 +147,28 @@ public final class AudioFiles {
             MediaMuxer muxer = new MediaMuxer(output.getPath(), container);
             try {
                 class Encoder implements Pump {
-                    final byte[] frame = new byte[opus ? 640 : 2048]; // 20 ms Opus or 1024 AAC samples
+                    final byte[] frame = new byte[opus ? 640 : 1024];
+                    int previous;
                     long samples;
                     int track = -1;
                     boolean written;
 
                     public long read(ByteBuffer dst) throws IOException {
-                        int n = in.read(frame, 0, Math.min(frame.length, dst.remaining()));
+                        int n = in.read(frame, 0, Math.min(frame.length, opus ? dst.remaining() : dst.remaining()/2));
                         if (n < 0) return -1;
                         if ((n & 1) != 0 || n == 0) throw new IOException("Eksik PCM örneği.");
                         long timeUs = samples * 1_000_000L / RATE;
                         samples += n / 2;
-                        dst.put(frame, 0, n);
+                        if(opus)dst.put(frame,0,n);
+                        else {
+                            dst.order(ByteOrder.LITTLE_ENDIAN);
+                            for(int i=0;i<n;i+=2){
+                                int sample=(frame[i]&255)|(frame[i+1]<<8);
+                                dst.putShort((short)((previous+sample)/2));
+                                dst.putShort((short)sample);
+                                previous=sample;
+                            }
+                        }
                         return timeUs;
                     }
 
