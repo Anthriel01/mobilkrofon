@@ -25,7 +25,7 @@ public final class MainActivity extends Activity implements RecorderService.List
     private MotionViews.Captions line, detailLine;
     private ImageView mic;
     private ProgressBar busy;
-    private TextView timer, status, pause, record, overlay, format, mark, dictation, arrow;
+    private TextView bridge, timer, status, pause, record, overlay, format, mark, dictation, arrow;
     private TextView[] ticks=new TextView[4];
     private boolean pro, swipe;
     private float startX,startY;
@@ -41,19 +41,24 @@ public final class MainActivity extends Activity implements RecorderService.List
         t.setFontFeatureSettings("tnum");return t;
     }
     private TextView button(String title,View.OnClickListener click) {
-        TextView t=text(title,15,FG);
+        Button t=new Button(this);
+        t.setText(title);t.setAllCaps(false);t.setTextSize(15);t.setTextColor(FG);
+        t.setElevation(0);t.setStateListAnimator(null);
         t.setMinHeight(dp(48));t.setMinWidth(dp(48));t.setPadding(dp(6),0,dp(6),0);
         t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        android.util.TypedValue attr=new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground,attr,true);
-        t.setBackgroundResource(attr.resourceId);
+        ActionStyle.apply(t);
         t.setOnClickListener(click);t.setFocusable(true);
         return t;
     }
     private LinearLayout row(View... views){
         LinearLayout l=new LinearLayout(this);
         l.setGravity(Gravity.CENTER);
-        for(View v:views)l.addView(v,new LinearLayout.LayoutParams(0,-2,1));
+        l.setPadding(0,dp(5),0,dp(5));
+        for(View v:views){
+            var params=new LinearLayout.LayoutParams(0,-2,1);
+            if(l.getChildCount()>0)params.setMarginStart(dp(8));
+            l.addView(v,params);
+        }
         return l;
     }
     private void place(FrameLayout parent,View v,int w,int h,int where,int margin){
@@ -99,7 +104,7 @@ public final class MainActivity extends Activity implements RecorderService.List
         line.setOnClickListener(v->flag());
         place(simple,line,-1,68,Gravity.BOTTOM,460);
         arrow=button("→",v->slide(true));
-        arrow.setTextSize(24);arrow.setTextColor(SOFT);arrow.setContentDescription("Gelişmiş moda geç");
+        arrow.setBackground(null);arrow.setTextSize(24);arrow.setTextColor(SOFT);arrow.setContentDescription("Gelişmiş moda geç");
         place(simple,arrow,54,52,Gravity.BOTTOM|Gravity.RIGHT,4);
         busy=new ProgressBar(this);busy.setVisibility(View.GONE);
         busy.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
@@ -147,7 +152,7 @@ public final class MainActivity extends Activity implements RecorderService.List
         col.addView(detailLine,-1,dp(64));
         pause=button("Duraklat",v->{if(current!=null)current.pause();});
         mark=button("İşaretle",v->flag());
-        record=button("Kaydet",v->toggle());record.setTextColor(BG);record.setBackgroundColor(ACCENT);
+        record=button("Kaydet",v->toggle());record.setTextColor(BG);ActionStyle.apply(record,ACCENT,ACCENT);
         col.addView(row(pause,record,mark));
         col.addView(new Space(this),new LinearLayout.LayoutParams(-1,dp(22),1));
         format=button("",v->open(PreferencesActivity.class));format.setTextColor(SOFT);
@@ -160,7 +165,10 @@ public final class MainActivity extends Activity implements RecorderService.List
             if(current!=null&&current.floating())request(CLOSE);
             else request(SHOW);
         });
-        col.addView(overlay);
+        if(Build.VERSION.SDK_INT>=33){
+            bridge=button("",v->PreferencesActivity.explainBridge(this));
+            col.addView(row(overlay,bridge));
+        }else col.addView(row(overlay));
         col.addView(row(dictation,button("Ses dönüştür",v->pick())));
     }
     private void syncPrefs(){
@@ -168,6 +176,7 @@ public final class MainActivity extends Activity implements RecorderService.List
         String mode=p.getString("save","Ses + metin");
         String a=p.getString("audio","MP3"),t=p.getString("text","TXT");
         format.setText((mode.equals("Yalnız metin")?t:mode.equals("Yalnız ses")?a:a+" + "+t)+"   ·   "+mode+"   ⌄");
+        if(bridge!=null)bridge.setText(DictationService.available()?"Balonla yaz · Açık":"Balonla yaz · Kur");
         boolean show=p.getBoolean("captions",true);
         line.setVisibility(show?View.VISIBLE:View.INVISIBLE);
         detailLine.setVisibility(show?View.VISIBLE:View.INVISIBLE);

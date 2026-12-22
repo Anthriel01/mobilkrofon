@@ -28,6 +28,27 @@ function Get-VerifiedSttFile {
     }
 }
 
+$moon = Join-Path $root 'assets\moonshine'
+New-Item -ItemType Directory -Path $moon -Force | Out-Null
+Get-VerifiedSttFile 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx' "$moon\silero.onnx" '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6'
+Get-VerifiedSttFile 'https://raw.githubusercontent.com/snakers4/silero-vad/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE' "$moon\LICENSE-silero.txt" '2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b'
+$ref = '44c6a90c5d5e7923c6f646bad20f6fa98f90ec99'
+$uri = "https://huggingface.co/ozankaraali/qitv-asr-tr-moonshine-mid/resolve/$ref"
+Get-VerifiedSttFile "$uri/onnx/encoder_model_quantized.onnx" "$moon\encoder.onnx" 'b02b632759363d2856c29f401b030816f38131a4c7b802ff4f702cae6185ac3b'
+Get-VerifiedSttFile "$uri/onnx/decoder_model_merged_quantized.onnx" "$moon\decoder.onnx" '786ac576707d6a7cc19f241a839b29033b3d29215306b9f4fdab99bd9a8dee8c'
+Get-VerifiedSttFile "$uri/onnx/tokens.txt" "$moon\tokens.txt" '8766e1592373d47ea3f7e52975840a96c51f8d0b4b8619c7bdb951f650eb21ba'
+Get-VerifiedSttFile "$uri/NOTICE" "$moon\MIT.txt" '61d4de8536973e048d69f2064677c3c0a78073213ace14d0d2764731448aed26'
+@"
+QiTV ASR Turkish Moonshine Medium by Ozan Karaali (ozankaraali)
+https://huggingface.co/ozankaraali/qitv-asr-tr-moonshine-mid/tree/$ref
+Unmodified INT8 ONNX weights and tokens. The ONNX files were renamed.
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Based on Moonshine Streaming by Useful Sensors (see MIT.txt).
+Voice activity detection: Silero VAD, Silero Team, MIT (LICENSE-silero.txt)
+https://github.com/snakers4/silero-vad
+"@ | Set-Content -LiteralPath "$moon\NOTICE.txt" -Encoding UTF8
+
 $revision = '032365c4fbe10411e3ae367b5f2e8eabb0711a82'
 $source = "https://huggingface.co/atasoglu/seda-v0.2/resolve/$revision"
 Get-VerifiedSttFile "$source/c32/encoder.int8.onnx" "$models\encoder.int8.onnx" '54ef613bee3469cf7ab44284c08461d78c0f9cbdba4498fc77bf96d625aa07d3'

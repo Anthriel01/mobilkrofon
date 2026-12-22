@@ -19,14 +19,16 @@ $info | Select-String -Pattern 'package: name|application: label|launchable-acti
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead($apkPath)
 try {
-    foreach($file in @('encoder.int8.onnx','decoder.onnx','joiner.int8.onnx','tokens.txt')) {
-        $entry=$zip.GetEntry("assets/seda/$file")
+    foreach($file in @('seda/encoder.int8.onnx','seda/decoder.onnx','seda/joiner.int8.onnx','seda/tokens.txt',
+        'moonshine/encoder.onnx','moonshine/decoder.onnx','moonshine/tokens.txt','moonshine/silero.onnx',
+        'moonshine/NOTICE.txt','moonshine/MIT.txt','moonshine/LICENSE-silero.txt')) {
+        $entry=$zip.GetEntry("assets/$file")
         if (!$entry -or !$entry.Length) {throw "Missing $file"}
         $sha=[Security.Cryptography.SHA256]::Create()
         $stream=$entry.Open()
         try {
             $hash=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')
-            if ($hash -ne (Get-FileHash -LiteralPath "$PSScriptRoot\..\assets\seda\$file").Hash) {throw "Model mismatch $file"}
+            if ($hash -ne (Get-FileHash -LiteralPath "$PSScriptRoot\..\assets\$file").Hash) {throw "Model mismatch $file"}
         } finally { $stream.Dispose(); $sha.Dispose() }
     }
     foreach($lib in @('libonnxruntime.so','libsherpa-onnx-jni.so','libmp3lame.so','libmobilkrofon_mp3.so')) {

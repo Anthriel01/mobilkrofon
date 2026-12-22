@@ -42,6 +42,14 @@ final class Transcript {
         return true;
     }
 
+    // Both English I/i and Turkish I/ı, İ/i should match without shifting cue offsets.
+    static String searchKey(String text) {
+        char[] key = text.toCharArray();
+        for (int i = 0; i < key.length; i++)
+            key[i] = key[i] == 'ı' ? 'i' : Character.toLowerCase(key[i]);
+        return new String(key);
+    }
+
     static String clock(long ms, char separator) {
         return String.format(Locale.ROOT, "%02d:%02d:%02d%c%03d", ms/3600000,
             ms/60000%60, ms/1000%60, separator, ms%1000);

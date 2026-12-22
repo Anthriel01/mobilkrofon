@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
@@ -18,6 +19,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.MimeTypeMap;
 import android.widget.BaseAdapter;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -51,6 +53,7 @@ import java.util.concurrent.Executors;
 public final class ArchiveActivity extends Activity {
     private static final int BG = 0xff101112, FG = 0xfff6f5f0, ACCENT = 0xffff623d,
             MUTED = 0xffb4b4b1, RULE = 0xff303133;
+    private static final int DANGER = 0xffffaaa2;
     private static final Locale TR = Locale.forLanguageTag("tr-TR");
     private static final int EXPORT = 41;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -80,7 +83,7 @@ public final class ArchiveActivity extends Activity {
             date = new SimpleDateFormat("d MMM yyyy  ·  HH:mm", TR).format(new Date(created));
             title = json.optString("title", date);
             transcript = json.optString("transcript").trim();
-            haystack = (title + "\n" + transcript).toLowerCase(TR);
+            haystack = Transcript.searchKey(title + "\n" + transcript);
             audio = localFile("audio");
             text = localFile("text");
         }
@@ -122,8 +125,9 @@ public final class ArchiveActivity extends Activity {
         });
         setContentView(root);
         LinearLayout head = row();
-        head.addView(action("Geri", v -> finish()));
+        head.addView(action("←  Geri", v -> finish()));
         TextView heading = label(folder == null ? "Kayıtlar" : "Kayıt", 22, FG);
+        heading.setAccessibilityHeading(true);
         heading.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         head.addView(heading, weight());
         root.addView(head);
@@ -133,6 +137,7 @@ public final class ArchiveActivity extends Activity {
 
     private void buildList() {
         search = input("Başlıkta veya metinde ara");
+        icon(search, android.R.drawable.ic_menu_search, MUTED);
         search.setText(query);
         root.addView(search);
         status = label("Yükleniyor…", 14, MUTED);
@@ -151,7 +156,7 @@ public final class ArchiveActivity extends Activity {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable s) {
-                query = s.toString().trim().toLowerCase(TR);
+                query = Transcript.searchKey(s.toString().trim());
                 filter();
                 list.setSelection(0);
             }
@@ -205,9 +210,18 @@ public final class ArchiveActivity extends Activity {
         public Entry getItem(int p) { return results.get(p); }
         public long getItemId(int p) { return p; }
         public View getView(int p, View view, ViewGroup parent) {
-            LinearLayout item = (LinearLayout) view;
-            if (item == null) {
-                item = column();
+            LinearLayout cell = (LinearLayout) view;
+            if (cell == null) {
+                cell = column();
+                LinearLayout line = row();
+                LinearLayout item = column();
+                line.addView(item, weight());
+                TextView chevron = label("›", 24, MUTED);
+                chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                chevron.setPadding(dp(12), dp(16), 0, 0);
+                line.addView(chevron);
+                cell.addView(line);
+                cell.setTag(item);
                 item.addView(label("", 18, FG));
                 item.addView(label("", 14, MUTED));
                 item.addView(label("", 14, ACCENT));
@@ -217,17 +231,18 @@ public final class ArchiveActivity extends Activity {
                     t.setEllipsize(TextUtils.TruncateAt.END);
                     t.setPadding(0, dp(i == 0 ? 16 : 5), 0, 0);
                 }
-                divider(item);
+                divider(cell);
             }
+            LinearLayout item = (LinearLayout) cell.getTag();
             Entry e = getItem(p);
             ((TextView) item.getChildAt(0)).setText(e.title);
             ((TextView) item.getChildAt(1)).setText(e.date + "   ·   " + time(e.duration));
             TextView snippet = (TextView) item.getChildAt(2);
-            int hit = query.isEmpty() ? -1 : e.transcript.toLowerCase(TR).indexOf(query);
+            int hit = query.isEmpty() ? -1 : Transcript.searchKey(e.transcript).indexOf(query);
             snippet.setVisibility(hit < 0 ? View.GONE : View.VISIBLE);
             if (hit >= 0) snippet.setText((hit > 16 ? "…" : "")
                     + e.transcript.substring(Math.max(0, hit - 16), Math.min(hit + 70, e.transcript.length())));
-            return item;
+            return cell;
         }
     };
 
@@ -237,10 +252,17 @@ public final class ArchiveActivity extends Activity {
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView title = label(e.title, 25, FG);
+        title.setAccessibilityHeading(true);
         title.setPadding(0, dp(16), 0, dp(6));
         body.addView(title);
         body.addView(label(e.date, 14, MUTED));
+        TextView rename = action("Yeniden adlandır", v -> rename(selected, title));
+        icon(rename, android.R.drawable.ic_menu_edit, FG);
+        TextView delete = action("Sil", v -> confirmDelete(selected), 0xff351e1e, 0xffa85551, DANGER);
+        icon(delete, android.R.drawable.ic_menu_delete, DANGER);
+        actionPair(body, "Kayıt işlemleri", rename, delete, false);
         if (e.audio != null) {
+            divider(body);
             timeline = new SeekBar(this);
             timeline.setMax(toInt(e.duration));
             timeline.setMinimumHeight(dp(48));
@@ -255,7 +277,8 @@ public final class ArchiveActivity extends Activity {
             });
             body.addView(timeline);
             LinearLayout controls = row();
-            play = action("Oynat", v -> toggle());
+            play = action("Oynat", v -> toggle(), ACCENT, ACCENT, BG);
+            icon(play, android.R.drawable.ic_media_play, BG);
             play.setEnabled(false);
             controls.addView(play);
             elapsed = label("", 15, MUTED);
@@ -267,15 +290,19 @@ public final class ArchiveActivity extends Activity {
             seek(Math.max(0, pendingPosition));
             prepare(e.audio);
             fileActions(body, e.audio, "Ses");
-            body.addView(action("Uzun sessizlikleri kısalt", v ->
+            TextView shorten = action("Uzun sessizlikleri kısalt", v ->
                 new AlertDialog.Builder(this).setTitle("Kısaltılmış kopya oluştur")
                     .setMessage("1,5 saniyeden uzun çok sessiz bölümler kısaltılır. Asıl kayıt ve metin aynı kalır. Yeni ses dosyası WAV olarak arşive eklenir.")
                     .setNegativeButton("Vazgeç",null)
-                    .setPositiveButton("Oluştur",(d,n)->shorterCopy(e,v)).show()));
+                    .setPositiveButton("Oluştur",(d,n)->shorterCopy(e,v)).show());
+            LinearLayout.LayoutParams full = new LinearLayout.LayoutParams(-1, -2);
+            full.topMargin = dp(10);
+            body.addView(shorten, full);
         }
         if (!e.transcript.isEmpty()) {
             divider(body);
             LinearLayout header = row();
+            header.setPadding(0, dp(12), 0, dp(10));
             header.addView(label("Metin", 18, FG), weight());
             header.addView(action("Kopyala", v -> {
                 getSystemService(ClipboardManager.class).setPrimaryClip(
@@ -304,16 +331,14 @@ public final class ArchiveActivity extends Activity {
                 }
                 transcript.setText(bodyText);
                 transcript.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-                body.addView(label("Dinlemek için metne dokun",13,MUTED));
+                TextView hint = label("Dinlemek için metne dokun", 14, ACCENT);
+                hint.setPadding(0, 0, 0, dp(8));
+                body.addView(hint);
             } else transcript.setTextIsSelectable(true);
             body.addView(transcript);
         }
         if (e.text != null) fileActions(body, e.text, "Metin");
-        divider(body);
-        LinearLayout edit = row();
-        edit.addView(action("Yeniden adlandır", v -> rename(selected, title)), weight());
-        edit.addView(action("Sil", v -> confirmDelete(selected)));
-        body.addView(edit);
+
     }
 
     private void shorterCopy(Entry entry,View button) {
@@ -343,24 +368,28 @@ public final class ArchiveActivity extends Activity {
         if (items == null || (matches && query.isEmpty())) return;
         LinearLayout jumps = row();
         // Cue boundaries are arbitrary. Match phrases against the complete transcript.
-        String full = matches ? selected.transcript.toLowerCase(TR) : "";
+        String full = matches ? Transcript.searchKey(selected.transcript) : "";
         int offset = 0, hit = matches ? full.indexOf(query) : -1;
         for (int i = 0; i < items.length(); i++) {
             long ms;
             if (matches) {
                 JSONObject cue = items.optJSONObject(i);
                 if (cue == null || hit < 0) break;
-                offset += cue.optString("text").toLowerCase(TR).length() + 1;
+                offset += cue.optString("text").length() + 1;
                 if (hit >= offset) continue;
                 hit = full.indexOf(query, offset);
                 ms = cue.optLong("ms");
                 if (pendingPosition < 0) pendingPosition = toInt(ms);
             } else ms = items.optLong(i);
             int position = toInt(ms);
-            jumps.addView(action(time(position), v -> seek(position)));
+            TextView jump = action(time(position), v -> seek(position));
+            jump.setContentDescription((matches ? "Eşleşmeye git, " : "İşarete git, ") + time(position));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            if (jumps.getChildCount() > 0) params.setMarginStart(dp(8));
+            jumps.addView(jump, params);
         }
         if (jumps.getChildCount() == 0) return;
-        body.addView(label(matches ? "Eşleşmeler" : "İşaretler", 14, MUTED));
+        section(body, matches ? "Eşleşmeler" : "İşaretler");
         HorizontalScrollView bar = new HorizontalScrollView(this);
         bar.addView(jumps);
         body.addView(bar);
@@ -378,6 +407,7 @@ public final class ArchiveActivity extends Activity {
         player.setOnCompletionListener(p -> {
             if (p != player) return;
             play.setText("Oynat");
+            icon(play, android.R.drawable.ic_media_play, BG);
             play.removeCallbacks(tick);
             seek(0);
         });
@@ -395,6 +425,7 @@ public final class ArchiveActivity extends Activity {
         releasePlayer();
         play.setEnabled(false);
         play.setText("Ses açılamadı");
+        play.setCompoundDrawablesRelative(null, null, null, null);
     }
 
     private void toggle() {
@@ -402,10 +433,12 @@ public final class ArchiveActivity extends Activity {
         if (player.isPlaying()) {
             player.pause();
             play.setText("Oynat");
+            icon(play, android.R.drawable.ic_media_play, BG);
             play.removeCallbacks(tick);
         } else {
             player.start();
             play.setText("Duraklat");
+            icon(play, android.R.drawable.ic_media_pause, BG);
             play.post(tick);
         }
     }
@@ -468,9 +501,7 @@ public final class ArchiveActivity extends Activity {
             case "ogg" -> "audio/ogg";
             default -> isText ? "text/plain" : type != null ? type : "audio/" + ext;
         };
-        LinearLayout bar = row();
-        bar.addView(label(kind, 15, MUTED), weight());
-        bar.addView(action("Paylaş", v -> {
+        TextView share = action("Paylaş", v -> {
             try {
                 Uri uri = FileProvider.getUriForFile(this, "app.mobilkrofon.files", file,
                         selected.exportName(file));
@@ -479,16 +510,20 @@ public final class ArchiveActivity extends Activity {
                 send.setClipData(ClipData.newUri(getContentResolver(), selected.title, uri));
                 startActivity(Intent.createChooser(send, kind + " dosyasını paylaş"));
             } catch (RuntimeException ex) { toast("Dosya paylaşılamadı"); }
-        }));
-        bar.addView(action("Kaydet", v -> {
+        });
+        icon(share, android.R.drawable.ic_menu_share, FG);
+        share.setContentDescription(kind + " dosyasını paylaş");
+        TextView save = action("Kaydet", v -> {
             exportingText = isText;
             try {
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
                         .putExtra(Intent.EXTRA_TITLE, selected.exportName(file)), EXPORT);
             } catch (RuntimeException ex) { toast("Dosya seçici açılamadı"); }
-        }));
-        body.addView(bar);
+        });
+        icon(save, android.R.drawable.ic_menu_save, FG);
+        save.setContentDescription(kind + " dosyasını kaydet");
+        actionPair(body, kind + " dosyası  ·  " + ext.toUpperCase(Locale.ROOT), share, save, true);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -537,9 +572,9 @@ public final class ArchiveActivity extends Activity {
     }
 
     private void confirmDelete(Entry e) {
-        new AlertDialog.Builder(this).setTitle("Kayıt silinsin mi?")
+        AlertDialog confirm = new AlertDialog.Builder(this).setTitle("Kayıt silinsin mi?")
                 .setMessage("“" + e.title + "” ve bu kayda ait tüm dosyalar kalıcı olarak silinecek.")
-                .setNegativeButton("Vazgeç", null).setPositiveButton("Sil", (d, which) -> {
+                .setNegativeButton("Vazgeç", null).setPositiveButton("Kalıcı olarak sil", (d, which) -> {
                     releasePlayer();
                     io.execute(() -> {
                         try {
@@ -551,6 +586,7 @@ public final class ArchiveActivity extends Activity {
                         runOnUiThread(this::finish);
                     });
                 }).show();
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(DANGER);
     }
 
     private LinearLayout column() {
@@ -582,18 +618,59 @@ public final class ArchiveActivity extends Activity {
         return t;
     }
 
+    private void section(LinearLayout body, String title) {
+        TextView heading = label(title, 15, MUTED);
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(0, dp(18), 0, dp(8));
+        body.addView(heading);
+    }
+
+    private void actionPair(LinearLayout body, String title, TextView first, TextView second, boolean equal) {
+        section(body, title);
+        // At larger text sizes, give each action its own row instead of wrapping labels.
+        first.measure(0, 0);
+        second.measure(0, 0);
+        int a = first.getMeasuredWidth(), b = second.getMeasuredWidth();
+        int required = equal ? 2 * Math.max(a, b) : a + b;
+        boolean stack = required + dp(10 + 40) > dp(getResources().getConfiguration().screenWidthDp);
+        LinearLayout pair = stack ? column() : row();
+        pair.addView(first, stack ? new LinearLayout.LayoutParams(-1, -2) : weight());
+        LinearLayout.LayoutParams tail = stack ? new LinearLayout.LayoutParams(-1, -2)
+                : equal ? weight() : new LinearLayout.LayoutParams(-2, -2);
+        if (stack) tail.topMargin = dp(10);
+        else tail.setMarginStart(dp(10));
+        pair.addView(second, tail);
+        body.addView(pair);
+    }
+
+    private void icon(TextView view, int resource, int color) {
+        Drawable icon = getDrawable(resource).mutate();
+        icon.setTint(color);
+        icon.setBounds(0, 0, dp(22), dp(22));
+        view.setCompoundDrawablePadding(dp(8));
+        view.setCompoundDrawablesRelative(icon, null, null, null);
+    }
+
     private TextView action(String text, View.OnClickListener click) {
-        TextView t = label(text, 16, ACCENT);
-        t.setGravity(Gravity.CENTER);
-        t.setMinWidth(dp(48));
-        t.setMinHeight(dp(52));
-        t.setPadding(dp(10), 0, dp(10), 0);
-        android.util.TypedValue selectable = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, selectable, true);
-        t.setBackgroundResource(selectable.resourceId);
-        t.setOnClickListener(click);
-        t.setFocusable(true);
-        return t;
+        return action(text, click, 0xff242629, 0xff55595e, FG);
+    }
+
+    private TextView action(String text, View.OnClickListener click, int fill, int edge, int color) {
+        Button button = new Button(this);
+        button.setAllCaps(false);
+        button.setGravity(Gravity.CENTER);
+        button.setText(text);
+        button.setTextSize(15);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setTextColor(color);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        ActionStyle.apply(button, fill, edge);
+        button.setMinWidth(dp(64));
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(12), dp(10), dp(12), dp(10));
+        button.setOnClickListener(click);
+        return button;
     }
 
     private EditText input(String hint) {

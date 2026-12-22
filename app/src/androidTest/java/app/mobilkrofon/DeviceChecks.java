@@ -66,28 +66,80 @@ public class DeviceChecks {
     @Test public void oggOpus() throws Exception {roundTrip("OGG");}
     @Test public void m4a() throws Exception {roundTrip("M4A");}
 
+    @Test public void textOnlyDictationCreatesItsArchiveWithoutPcm() throws Exception {
+        // Use the test cache and independent preferences, never the user's archive.
+        String prefs = dir.getName();
+        Context sandbox = new android.content.ContextWrapper(app) {
+            @Override public File getFilesDir() { return dir; }
+            @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) {
+                return app.getSharedPreferences(prefs, mode);
+            }
+        };
+        Take.prefs(sandbox).edit().putString("save", "Yalnız metin").apply();
+        Take take = new Take(sandbox, false, true);
+        try {
+            assertTrue(take.listen);
+            assertFalse(take.keepAudio);
+            take.duration = 1200;
+            take.transcript.accept("Bugün shopping list", 1200);
+            take.save();
+            assertFalse(take.pcm.exists());
+            assertTrue(new File(take.dir, "record.json").isFile());
+            assertTrue(new File(take.dir, "Mobilkrofon-" + take.created + ".txt").isFile());
+            Take.prefs(sandbox).edit().putString("save", "Yalnız ses").putBoolean("captions", false).apply();
+            assertFalse(new Take(sandbox, false).listen);
+            Take direct = new Take(sandbox, false, true);
+            assertTrue(direct.listen);
+            assertFalse(direct.keepText);
+        } finally {
+            app.deleteSharedPreferences(prefs);
+            File[] children = take.dir.listFiles();
+            if (children != null) for (File child : children) child.delete();
+            take.dir.delete();
+            new File(dir, "recordings").delete();
+        }
+    }
+
     @Test public void streamingTurkish() throws Exception {
-        try (InputStream example=InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("phrase.pcm")){
+        recognize(true, "phrase.pcm", "pasta tarifi");
+    }
+    @Test public void bilingualTurkish() throws Exception {
+        recognize(false, "phrase.pcm", "pasta tarifi");
+    }
+    @Test public void bilingualEnglish() throws Exception {
+        recognize(false, "english.pcm", "shopping list");
+    }
+    @Test public void silenceDoesNotProduceText() throws Exception {
+        try (SpeechEngine speech = BilingualStt.open(app, false)) {
+            short[] frame = new short[640];
+            for (int n = 0; n < 60; n++) assertEquals("", speech.accept(frame, frame.length, true));
+            assertEquals("", speech.finish());
+        }
+    }
+
+    private void recognize(boolean fast, String file, String expected) throws Exception {
+        try (InputStream example=InstrumentationRegistry.getInstrumentation().getContext().getAssets().open(file)){
             Files.copy(example,source.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (FileNotFoundException missing) {
-            Assume.assumeNoException("Generate the Turkish test fixture with scripts/make-test-phrase.ps1",missing);
+            Assume.assumeNoException("Generate the test fixtures with scripts/make-test-phrase.ps1",missing);
         }
         ByteBuffer data=ByteBuffer.wrap(Files.readAllBytes(source.toPath())).order(ByteOrder.LITTLE_ENDIAN);
         long start=SystemClock.elapsedRealtime();
-        try(OfflineStt speech=new OfflineStt(app)){
+        try(SpeechEngine speech=BilingualStt.open(app,fast)){
             long ready=SystemClock.elapsedRealtime();
             short[] frame=new short[640];
             boolean partial=false;
             while(data.hasRemaining()){
                 int n=Math.min(frame.length,data.remaining()/2);
                 for(int i=0;i<n;i++)frame[i]=data.getShort();
-                partial|=!speech.accept(frame,n).isEmpty();
+                partial|=!speech.accept(frame,n,true).isEmpty();
             }
-            String result=speech.finish().toLowerCase(Locale.forLanguageTag("tr"));
+            String result=speech.finish().toLowerCase(Locale.ROOT);
             Log.i("MobilCheck","loadMs="+(ready-start)+" decodeMs="+(SystemClock.elapsedRealtime()-ready)
-                 +" audioMs="+source.length()/32+" sample="+result);
+                 +" audioMs="+source.length()/32+" fixture="+file);
             assertTrue("No live text before finish",partial);
-            assertTrue(result,result.contains("pasta tarifi"));
+            assertTrue(result,result.contains(expected));
+            assertEquals(result,speech.finish().toLowerCase(Locale.ROOT));
         }
     }
 }

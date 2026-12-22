@@ -3,6 +3,9 @@ package app.mobilkrofon;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.provider.Settings;
+import android.widget.Button;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -41,6 +44,7 @@ public final class PreferencesActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout body;
     private TextView captionHint;
+    private Button bridge;
     private EditText dictionary;
     private final Runnable persistDictionary = () ->
             prefs.edit().putString("dictionary", dictionary.getText().toString()).apply();
@@ -85,7 +89,9 @@ public final class PreferencesActivity extends Activity {
         choice("Ses biçimi", "audio", AUDIO);
         choice("Metin biçimi", "text", TEXT);
         body.addView(label("16 kHz · Mono\nSeçimler yeni kayıtlara uygulanır.", 13, DIM));
-        heading("TÜRKÇE DİKTE");
+        heading("ÇEVRİMDIŞI DİKTE");
+        choice("Model", "model", new String[]{BilingualStt.AUTO, BilingualStt.FAST});
+        body.addView(label("Moonshine konuştuğun dili otomatik tanır. Yalnızca Türkçe için daha hafif SEDA’yı seçebilirsin.", 14, DIM));
         Switch captions = new Switch(this);
         captions.setText("Canlı altyazı");
         captions.setTextSize(17);
@@ -99,9 +105,29 @@ public final class PreferencesActivity extends Activity {
         updateCaptionHint();
         body.addView(captionHint);
         divider();
+        heading("YÜZEN MİKROFON");
+        if (Build.VERSION.SDK_INT >= 33) {
+            bridge = new Button(this);
+            bridge.setAllCaps(false);
+            bridge.setTextSize(16);
+            bridge.setTextColor(INK);
+            bridge.setMinHeight(dp(52));
+            action(bridge, v -> explainBridge(this));
+            body.addView(bridge, MATCH_PARENT, WRAP_CONTENT);
+            TextView hint = label("Önce yazı alanına dokun. Balonla konuşmayı başlatıp bitir. Balonla yaz açıksa metin imlece eklenir. Yalnız ses seçiliyse metin arşivlenmez.", 14, DIM);
+            hint.setPadding(0, dp(8), 0, dp(8));
+            body.addView(hint);
+        }
+        body.addView(label("Doğrudan yazma kapalıysa veya alan seçili değilse, arşivlenen metin panoya kopyalanır.", 14, DIM));
+        heading("DÜZELTMELER");
         addDictionary();
         heading("MOBİLKROFON");
-        TextView info = label("Bilgi ve lisanslar", 17, INK);
+        Button info = new Button(this);
+        info.setText("Bilgi ve lisanslar   ›");
+        info.setTextSize(17);
+        info.setAllCaps(false);
+        info.setTextColor(INK);
+        info.setPadding(dp(14), 0, dp(14), 0);
         info.setMinHeight(dp(56));
         info.setGravity(Gravity.CENTER_VERTICAL);
         action(info, v -> showNotices());
@@ -109,18 +135,46 @@ public final class PreferencesActivity extends Activity {
         setContentView(page);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (bridge != null) bridge.setText(DictationService.available()
+                ? "Balonla yaz açık · Yönet" : "Balonla yaz’ı etkinleştir");
+    }
+
+    static void explainBridge(Activity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle("Balonla yaz")
+                .setMessage("Android’in Erişilebilirlik ayarlarında “Mobilkrofon · Balonla yaz” hizmetini aç. Bu izin isteğe bağlıdır.\n\n"
+                        + "Hizmet, balondan başlattığın dikte bitince seçili yazı alanına metin ekler. Seçili metin varsa değiştirir. Ekran içeriğini okumaz, tuşlarını izlemez ve mesaj göndermez.\n\n"
+                        + "Parola alanlarına veya sonradan seçtiğin başka bir alana yazmaz. İzni aynı menüden kapatabilirsin.")
+                .setPositiveButton("Erişilebilirliği aç", (dialog, which) -> {
+                    try { activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                    catch (android.content.ActivityNotFoundException unavailable) {
+                        Toast.makeText(activity, "Ayarlar’dan Erişilebilirlik bölümünü aç.", Toast.LENGTH_LONG).show();
+                    }
+                }).setNegativeButton("Kapat", null).show();
+    }
+
     private void choice(String title, String key, String[] options) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(64));
+        row.setMinimumHeight(dp(56));
+        row.setPadding(dp(12),dp(8),dp(12),dp(8));
         row.addView(label(title, 17, INK), new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
         TextView value = label(prefs.getString(key, options[0]), 16, ACCENT);
         value.setPadding(dp(12), 0, 0, 0);
+        value.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 2);
         row.addView(value);
+        TextView arrow = label("›", 23, DIM);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        arrow.setPadding(dp(9),0,0,0);
+        row.addView(arrow);
         action(row, v -> {
             String[] labels = options.clone();
             for (int i = 0; i < labels.length; i++) {
                 labels[i] = switch (options[i]) {
+                    case BilingualStt.AUTO -> "Türkçe + İngilizce · Moonshine Medium";
+                    case BilingualStt.FAST -> "Türkçe · SEDA (hafif)";
                     case "MP3" -> "MP3 · 64 kbps";
                     case "WAV" -> "WAV · 16 bit PCM";
                     case "OGG" -> "OGG · Opus · 32 kbps";
@@ -141,8 +195,9 @@ public final class PreferencesActivity extends Activity {
                             })
                     .setNegativeButton("Vazgeç", null).show();
         });
-        body.addView(row, MATCH_PARENT, WRAP_CONTENT);
-        divider();
+        var params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        params.bottomMargin = dp(8);
+        body.addView(row, params);
     }
 
     private void updateCaptionHint() {
@@ -209,6 +264,9 @@ public final class PreferencesActivity extends Activity {
         paths.add("seda/NOTICE.txt");
         paths.add("seda/LICENSE-sherpa-onnx.txt");
         paths.add("seda/LICENSE-onnxruntime.txt");
+        paths.add("moonshine/NOTICE.txt");
+        paths.add("moonshine/MIT.txt");
+        paths.add("moonshine/LICENSE-silero.txt");
         try {
             String[] licenses = getAssets().list("licenses");
             if (licenses != null) {
@@ -220,7 +278,10 @@ public final class PreferencesActivity extends Activity {
         String[] labels = paths.stream().map(p -> p.substring(p.indexOf('/') + 1)
                 .replaceFirst("\\.(txt|md)$", "").replace('_', ' ')).toArray(String[]::new);
         labels[0] = "SEDA v0.2 · CC BY-SA 4.0";
-        for (int i = 3; i < labels.length; i++) {
+        labels[3] = "QiTV Moonshine Medium · CC BY 4.0";
+        labels[4] = "Moonshine · MIT";
+        labels[5] = "Silero VAD · MIT";
+        for (int i = 6; i < labels.length; i++) {
             if (labels[i].equals("LAME-COPYING")) labels[i] = "LAME · Lisans metni";
             if (labels[i].equals("LAME")) labels[i] = "LAME · MP3 kodlayıcı";
         }
@@ -229,7 +290,7 @@ public final class PreferencesActivity extends Activity {
         LinearLayout about = column();
         about.setPadding(dp(24), dp(20), dp(24), dp(12));
         about.addView(label("Mobilkrofon", 21, INK));
-        TextView description = label("Ses kaydı ve Türkçe dikte. Konuşma, internet bağlantısı "
+        TextView description = label("Ses kaydı ve Türkçe / İngilizce dikte. Konuşma, internet bağlantısı "
                 + "gerektirmeden bu cihazda metne dönüştürülür.", 14, DIM);
         description.setPadding(0, dp(8), 0, dp(14));
         about.addView(description);
@@ -292,9 +353,9 @@ public final class PreferencesActivity extends Activity {
     }
 
     private void action(View view, View.OnClickListener click) {
-        TypedValue background = new TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, background, true);
-        view.setBackgroundResource(background.resourceId);
+        ActionStyle.apply(view);
+        view.setStateListAnimator(null);
+        view.setElevation(0);
         view.setFocusable(true);
         view.setOnClickListener(click);
     }

@@ -1,0 +1,5 @@
+<resources>
+    <bool name="dictation_supported">false</bool>
+    <string name="dictation_label">Mobilkrofon · Balonla yaz</string>
+    <string name="dictation_description">Balona dokunup konuştuğunuzda, kaydı bitirince metni seçtiğiniz yazı alanına ekler. Alan değişirse veya bir parola alanıysa yazmaz. Ekranı okumaz, tuşları izlemez ve mesaj göndermez.</string>
+</resources>

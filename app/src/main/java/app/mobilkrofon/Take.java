@@ -23,12 +23,16 @@ final class Take {
     final boolean imported;
 
     Take(Context c, boolean imported) {
+        this(c, imported, false);
+    }
+
+    Take(Context c, boolean imported, boolean directDictation) {
         this.imported=imported;
         SharedPreferences p=prefs(c);
         String mode=p.getString("save","Ses + metin");
         keepAudio=imported || !"Yalnız metin".equals(mode);
         keepText=!imported && !"Yalnız ses".equals(mode);
-        listen=!imported && (keepText || p.getBoolean("captions",true));
+        listen=!imported && (directDictation || keepText || p.getBoolean("captions",true));
         audio=p.getString("audio","MP3");
         text=p.getString("text","TXT");
         transcript=new Transcript(p.getString("dictionary",""));
@@ -43,6 +47,7 @@ final class Take {
         duration = keepAudio && pcm.isFile() ? pcm.length()/32 : duration;
         boolean hasText=keepText && !transcript.text.isEmpty();
         if (!keepAudio && !hasText) throw new IOException("Konuşma algılanmadı");
+        if (!keepAudio) prepare();
         String label = new SimpleDateFormat("dd MMM yyyy · HH.mm.ss", Locale.forLanguageTag("tr")).format(new Date(created));
         String base = "Mobilkrofon-"+created;
         String sound="", written="";

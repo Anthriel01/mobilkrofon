@@ -22,6 +22,14 @@
         <activity android:name=".PreferencesActivity" android:exported="false" />
         <activity android:name=".ArchiveActivity" android:exported="false" />
         <service android:name=".RecorderService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <service android:name=".DictationService" android:label="@string/dictation_label"
+            android:enabled="@bool/dictation_supported" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/dictation_service"/>
+        </service>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="app.mobilkrofon.files"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files"/>

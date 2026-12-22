@@ -1,0 +1,3 @@
+<resources>
+    <bool name="dictation_supported">true</bool>
+</resources>

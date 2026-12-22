@@ -7,6 +7,12 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class TranscriptTest {
+    @Test public void searchHandlesTurkishAndEnglishIWithoutOffsetDrift() {
+        assertEquals(Transcript.searchKey("İZMİR IŞIK SHOPPING LIST"),
+                Transcript.searchKey("İzmir ışık shopping list"));
+        assertEquals(5, Transcript.searchKey("İşte I need milk").indexOf("i need"));
+    }
+
     @Test public void dictionaryCorrectsWholeTurkishWordsAndPhrasesOnly() {
         Transcript t = new Transcript("  izmir = İzmir  \r\nışık=Işık\nses kaydı=Ses Kaydı\n"
                 + "eksik kural\n=boş\nİzmirli=");

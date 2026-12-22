@@ -1,0 +1,7 @@
+<!-- No accessibility event subscriptions or access to the window tree. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/dictation_description"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagInputMethodEditor"
+    android:canRetrieveWindowContent="false"
+    android:isAccessibilityTool="false" />

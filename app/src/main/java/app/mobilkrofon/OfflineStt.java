@@ -13,7 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /** One recording per instance. Construct, feed, finish and close on the same worker. */
-public final class OfflineStt implements AutoCloseable {
+public final class OfflineStt implements SpeechEngine {
     private static final int RATE = 16_000;
     private static final String ENCODER = "seda/encoder.int8.onnx";
     private static final String DECODER = "seda/decoder.onnx";
@@ -65,7 +65,7 @@ public final class OfflineStt implements AutoCloseable {
     }
 
     /** Accept signed 16-bit mono PCM at 16 kHz and return the entire current transcript. */
-    public String accept(short[] samples, int count) {
+    @Override public String accept(short[] samples, int count, boolean preview) {
         if (closed || finished) throw new IllegalStateException("Recording has ended");
         if (count < 0 || count > samples.length) throw new IllegalArgumentException("count");
         if (count == 0) return text;
